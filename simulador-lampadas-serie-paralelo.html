@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador: lâmpadas em série e em paralelo</title>
+<style>
+  :root{
+    --bg:#f3f5f9; --card:#ffffff; --text:#14161f; --muted:#3b4252;
+    --primary:#0b4f8a; --primary-dark:#083a66; --border:#c3cad8; --focus:#1d4ed8;
+    --ok-bg:#e4f3ea; --ok:#0d4a2c; --err-bg:#fcebea; --err:#7f1d1d; --info-bg:#eaf2fb;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif;
+       font-size:1.0625rem;line-height:1.55;color:var(--text);background:var(--bg)}
+  .skip{position:absolute;left:-9999px;top:0;background:#000;color:#fff;padding:.6rem 1rem;z-index:10;border-radius:0 0 8px 0}
+  .skip:focus{left:0}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+  header{background:var(--primary);color:#fff;padding:1.2rem 1rem}
+  .wrap{max-width:1180px;margin:0 auto}
+  h1{margin:0 0 .3rem;font-size:1.65rem;line-height:1.25}
+  header p{margin:0;color:#eef4fb;max-width:60ch}
+  main{max-width:1180px;margin:0 auto;padding:1rem}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1rem 1.15rem;margin-bottom:1rem}
+  h2{font-size:1.35rem;margin:.1rem 0 .8rem}
+  h3{font-size:1.12rem;margin:.2rem 0 .5rem}
+  h2:focus,h3:focus{outline:none}
+  h2:focus-visible,h3:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+  ol,ul{padding-left:1.3rem;margin:.3rem 0}
+  li{margin:.2rem 0}
+
+  .sim{display:grid;grid-template-columns:minmax(260px,320px) 1fr;gap:1.1rem;align-items:start}
+  @media (max-width:840px){.sim{grid-template-columns:1fr}}
+
+  fieldset{border:1px solid var(--border);border-radius:10px;padding:.55rem .85rem .85rem;margin:0 0 .9rem;min-width:0}
+  legend{font-weight:700;padding:0 .3rem}
+  .pills{display:flex;gap:.5rem;flex-wrap:wrap}
+  .pill{position:relative}
+  .pill input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+  .pill label{display:inline-block;padding:.45rem 1rem;border:2px solid var(--primary);border-radius:999px;
+              cursor:pointer;color:var(--primary);font-weight:650;background:#fff;user-select:none}
+  .pill input:checked + label{background:var(--primary);color:#fff}
+  .pill input:checked + label::before{content:"✓ "}
+  .pill input:focus-visible + label{outline:3px solid var(--focus);outline-offset:3px}
+
+  .volt label{font-weight:700;display:block;margin-bottom:.3rem}
+  .volt output{display:inline-block;min-width:3.6rem;font-variant-numeric:tabular-nums;background:#fff6cc;
+               border:1px solid #c9a227;border-radius:6px;padding:0 .4rem;margin-left:.25rem}
+  input[type=range]{width:100%;accent-color:var(--primary);height:2rem;cursor:pointer}
+  .scale{display:flex;justify-content:space-between;color:var(--muted);font-size:.9rem}
+  .hint{color:var(--muted);font-size:.92rem;margin:.35rem 0 0}
+
+  .btn{font:inherit;font-weight:650;padding:.5rem .9rem;border-radius:8px;border:2px solid var(--primary);
+       background:var(--primary);color:#fff;cursor:pointer;line-height:1.3}
+  .btn:hover{background:var(--primary-dark);border-color:var(--primary-dark)}
+  .btn.secondary{background:#fff;color:var(--primary)}
+  .btn.secondary:hover{background:var(--info-bg)}
+  .btn.danger{background:#fff;color:var(--err);border-color:var(--err)}
+  .btn.danger:hover{background:var(--err-bg)}
+  .btn.fix{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+  .btns{display:flex;flex-wrap:wrap;gap:.5rem}
+  .toggle[aria-pressed="true"]::before{content:"✓ "}
+
+  .circuit svg{width:100%;height:auto;display:block;background:#fbfcfe;border:1px solid var(--border);border-radius:10px}
+  .wire{fill:none;stroke:#1f2937;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+  .flow{fill:none;stroke:#facc15;stroke-width:3.5;stroke-linecap:round;stroke-dasharray:1 19;
+        animation:flow linear infinite}
+  .paused .flow{animation-play-state:paused}
+  @keyframes flow{to{stroke-dashoffset:-20}}
+  .plate{stroke:#1f2937;stroke-linecap:round}
+  .caption{color:var(--muted);font-size:.93rem;margin:.5rem 0 0}
+
+  .readings{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.75rem;margin-top:.4rem}
+  .rcard{border:2px solid var(--border);border-radius:10px;padding:.65rem .8rem;background:#fff}
+  .rcard h4{margin:0 0 .2rem;font-size:1.05rem}
+  .rcard.battery{background:var(--info-bg);border-color:#9db7d6}
+  .rcard.burned{border-color:var(--err);background:#fff7f7}
+  .state{margin:0 0 .35rem;font-weight:650}
+  .state.burnedtxt{color:var(--err)}
+  dl.vals{display:grid;grid-template-columns:auto 1fr;gap:.1rem .7rem;margin:0}
+  dl.vals dt{color:var(--muted)}
+  dl.vals dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+  .bar{height:14px;background:#e5e7eb;border:1px solid #8a94a6;border-radius:7px;overflow:hidden;margin:.5rem 0 .2rem}
+  .bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,#b88a00,#f5c400);transition:width .25s}
+  @media (prefers-reduced-motion: reduce){.bar span{transition:none}}
+  .bright{margin:0;font-size:.95rem}
+
+  .explain{background:var(--info-bg);border-left:6px solid var(--primary);padding:.8rem 1rem;border-radius:8px;margin-top:1rem}
+  .explain strong{display:block;margin-bottom:.2rem}
+  .note{color:var(--muted);font-size:.9rem;margin:.7rem 0 0}
+  #backBtn{margin-top:.8rem}
+
+  .progress{font-weight:700;margin:0 0 .8rem}
+  .chal{border:1px solid var(--border);border-radius:10px;padding:.85rem 1rem;margin-bottom:.9rem;background:#fff}
+  .chal.solved{border-color:var(--ok);border-width:2px}
+  .chal fieldset{border:none;padding:0;margin:.2rem 0 .7rem}
+  .chal legend{font-weight:650;padding:0;margin-bottom:.4rem}
+  .choice{display:flex;gap:.55rem;align-items:flex-start;padding:.4rem .55rem;border-radius:8px;cursor:pointer;border:1px solid transparent}
+  .choice:hover{background:#f1f4f9;border-color:var(--border)}
+  .choice input{width:1.15rem;height:1.15rem;margin-top:.22rem;accent-color:var(--primary);flex:none}
+  .fb{margin-top:.7rem;border-radius:8px;padding:0}
+  .fb:not(:empty){padding:.7rem .9rem}
+  .fb.ok{background:var(--ok-bg);color:var(--ok);border-left:6px solid var(--ok)}
+  .fb.err{background:var(--err-bg);color:var(--err);border-left:6px solid var(--err)}
+  .fb.info{background:#fff6d6;color:#5a3e00;border-left:6px solid #a87b00}
+  .fb p{margin:.25rem 0}
+
+  dl.gloss dt{font-weight:700;margin-top:.55rem}
+  dl.gloss dd{margin:0 0 0 0}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+</style>
+</head>
+<body>
+<a class="skip" href="#simulador">Pular para o simulador</a>
+
+<header>
+  <div class="wrap">
+    <h1>Lâmpadas em série e em paralelo</h1>
+    <p>Monte o circuito, mude a tensão da bateria e descubra o que acontece com as outras lâmpadas quando uma delas queima.</p>
+  </div>
+</header>
+
+<main>
+  <section class="card" aria-labelledby="como">
+    <h2 id="como">Como usar</h2>
+    <ol>
+      <li>Escolha o <strong>tipo de ligação</strong> (série ou paralelo) e o <strong>número de lâmpadas</strong>.</li>
+      <li>Ajuste a <strong>tensão da bateria</strong>. No teclado, use as setas sobre o controle deslizante.</li>
+      <li>Observe o <strong>brilho</strong>, a <strong>corrente</strong> e a <strong>tensão</strong> de cada lâmpada.</li>
+      <li>Clique em <strong>Queimar</strong> numa lâmpada e veja o que acontece com as outras.</li>
+      <li>No final da página, resolva os <strong>4 desafios</strong>.</li>
+    </ol>
+  </section>
+
+  <section class="card" aria-labelledby="simulador">
+    <h2 id="simulador" tabindex="-1">Simulador</h2>
+    <div class="sim">
+      <div class="controls">
+        <fieldset>
+          <legend>Tipo de ligação</legend>
+          <div class="pills">
+            <span class="pill"><input type="radio" name="mode" id="mSerie" value="serie" checked><label for="mSerie">Série</label></span>
+            <span class="pill"><input type="radio" name="mode" id="mPar" value="paralelo"><label for="mPar">Paralelo</label></span>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Número de lâmpadas</legend>
+          <div class="pills">
+            <span class="pill"><input type="radio" name="count" id="n2" value="2" checked><label for="n2">2 lâmpadas</label></span>
+            <span class="pill"><input type="radio" name="count" id="n3" value="3"><label for="n3">3 lâmpadas</label></span>
+          </div>
+        </fieldset>
+
+        <fieldset class="volt">
+          <legend class="sr-only">Bateria</legend>
+          <label for="volt">Tensão da bateria: <output id="voltOut" for="volt">6 V</output></label>
+          <input type="range" id="volt" min="0" max="12" step="0.5" value="6" aria-valuetext="6 volts" aria-describedby="voltHint">
+          <div class="scale" aria-hidden="true"><span>0 V</span><span>6 V</span><span>12 V</span></div>
+          <p class="hint" id="voltHint">Setas: ±0,5 V. Home: 0 V. End: 12 V.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Queimar ou trocar uma lâmpada</legend>
+          <div class="btns" id="burnBtns"></div>
+          <div class="btns" style="margin-top:.55rem">
+            <button type="button" class="btn secondary" id="fixAll">Trocar todas as queimadas</button>
+          </div>
+        </fieldset>
+
+        <button type="button" class="btn secondary toggle" id="animBtn" aria-pressed="true">Animar a corrente</button>
+      </div>
+
+      <div class="circuit">
+        <svg id="svg" viewBox="0 0 640 380" role="img" aria-labelledby="svgTitle svgDesc">
+          <title id="svgTitle">Desenho do circuito</title>
+          <desc id="svgDesc"></desc>
+          <defs>
+            <radialGradient id="halo">
+              <stop offset="0" stop-color="#ffd400" stop-opacity=".95"/>
+              <stop offset=".45" stop-color="#ffe066" stop-opacity=".55"/>
+              <stop offset="1" stop-color="#fff3b0" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <g id="gWires"></g>
+          <g id="gFlow"></g>
+          <g id="gBattery"></g>
+          <g id="gLamps"></g>
+        </svg>
+        <p class="caption">Os pontinhos amarelos mostram o sentido convencional da corrente: saem do polo positivo (+) e voltam ao negativo (−). Quanto mais rápidos, maior a corrente naquele trecho do fio.</p>
+      </div>
+    </div>
+
+    <h3 style="margin-top:1rem">Medidas</h3>
+    <div class="readings" id="readings"></div>
+
+    <div class="explain">
+      <strong>O que está acontecendo?</strong>
+      <p id="explain" aria-live="polite" style="margin:0"></p>
+    </div>
+
+    <button type="button" class="btn" id="backBtn" hidden>Voltar ao desafio</button>
+
+    <p class="note">Modelo simplificado: bateria e fios ideais, e cada lâmpada tem sempre 6&nbsp;Ω de resistência (uma lâmpada de 12&nbsp;V e 24&nbsp;W). Numa lâmpada de verdade, a resistência do filamento aumenta quando ele esquenta. O brilho indicado é a potência da lâmpada comparada com a potência máxima (24&nbsp;W).</p>
+  </section>
+
+  <section class="card" aria-labelledby="desafios">
+    <h2 id="desafios">Desafios</h2>
+    <p class="progress" id="progress" aria-live="polite">Você acertou 0 de 4 desafios.</p>
+    <div id="chalList"></div>
+  </section>
+
+  <section class="card" aria-labelledby="glossario">
+    <h2 id="glossario">Glossário rápido</h2>
+    <dl class="gloss">
+      <dt>Tensão (V, volt)</dt>
+      <dd>É o “empurrão” que a bateria dá nas cargas elétricas. Mais tensão empurra mais forte.</dd>
+      <dt>Corrente (A, ampère)</dt>
+      <dd>É a quantidade de carga elétrica que passa por um ponto do fio a cada segundo.</dd>
+      <dt>Resistência (Ω, ohm)</dt>
+      <dd>É a dificuldade que um componente oferece à passagem da corrente. O filamento da lâmpada tem resistência e, por isso, esquenta e brilha.</dd>
+      <dt>Potência (W, watt)</dt>
+      <dd>É a energia transformada a cada segundo. Na lâmpada, mais potência significa mais brilho. Calcula-se com P = V × I.</dd>
+      <dt>Lei de Ohm</dt>
+      <dd>I = V ÷ R. Com a mesma resistência, dobrar a tensão dobra a corrente.</dd>
+      <dt>Ligação em série</dt>
+      <dd>As lâmpadas ficam uma depois da outra, num único caminho. A corrente é a mesma em todas, e a tensão da bateria se divide entre elas.</dd>
+      <dt>Ligação em paralelo</dt>
+      <dd>Cada lâmpada fica num caminho (ramo) próprio, ligado direto à bateria. Todas recebem a tensão inteira, e a corrente da bateria é a soma das correntes dos ramos.</dd>
+    </dl>
+  </section>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  const R = 6;          // resistência de cada lâmpada (ohms)
+  const PMAX = 24;      // potência com 12 V (W)
+  const T = 70, B = 310; // y dos fios superior e inferior
+  const BAT_TOP = 165, BAT_BOT = 205;
+
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const state = { mode:"serie", n:2, V:6, burned:[false,false,false], anim:!reduce };
+
+  const $ = id => document.getElementById(id);
+  const fmt = (x, d=2) => Number(x).toLocaleString("pt-BR", { maximumFractionDigits:d });
+  const lampName = i => "L" + (i+1);
+  const joinNames = arr => arr.length <= 1 ? arr.join("") : arr.slice(0,-1).join(", ") + " e " + arr[arr.length-1];
+
+  /* ---------- física ---------- */
+  function compute(){
+    const { mode, n, V, burned } = state;
+    const L = [];
+    for (let i=0;i<n;i++) L.push({ burned:burned[i], v:0, i:0, p:0, rel:0, vUndef:false });
+    const nb = L.filter(l => l.burned).length;
+    let I = 0, Req;
+    if (mode === "serie"){
+      if (nb === 0){
+        Req = n*R; I = V/Req;
+        L.forEach(l => { l.i = I; l.v = V/n; });
+      } else {
+        Req = Infinity; I = 0;
+        L.forEach(l => {
+          if (l.burned){ if (nb === 1) l.v = V; else l.vUndef = true; }
+          else l.v = 0;
+        });
+      }
+    } else {
+      const w = n - nb;
+      Req = w > 0 ? R/w : Infinity;
+      L.forEach(l => { l.v = V; l.i = l.burned ? 0 : V/R; });
+      I = L.reduce((s,l) => s + l.i, 0);
+    }
+    L.forEach(l => { l.p = l.burned ? 0 : l.v*l.i; l.rel = Math.min(1, l.p/PMAX); });
+    return { L, I, Req, P:V*I, nb };
+  }
+
+  function brightWord(l){
+    if (l.burned) return "queimada";
+    const r = l.rel;
+    if (r < 0.001) return "apagada";
+    if (r < 0.06) return "muito fraco";
+    if (r < 0.25) return "fraco";
+    if (r < 0.6) return "médio";
+    return "forte";
+  }
+
+  /* ---------- desenho ---------- */
+  function hex2rgb(h){ h=h.replace("#",""); return [0,2,4].map(k => parseInt(h.substr(k,2),16)); }
+  function mix(a,b,t){
+    const A=hex2rgb(a), Bc=hex2rgb(b);
+    return "rgb(" + A.map((v,k) => Math.round(v + (Bc[k]-v)*t)).join(",") + ")";
+  }
+
+  function lampSVG(x, y, idx, l, side){
+    const g = l.burned ? 0 : Math.sqrt(l.rel);
+    const fill = l.burned ? "#9ca3af" : mix("#e5e7eb", "#ffe14d", g);
+    let s = "";
+    if (g > 0.001) s += `<circle cx="${x}" cy="${y}" r="${(30 + 40*g).toFixed(1)}" fill="url(#halo)" opacity="${Math.min(1, .3 + .7*g).toFixed(2)}"/>`;
+    s += `<circle cx="${x}" cy="${y}" r="22" fill="${fill}" stroke="#1f2937" stroke-width="3"/>`;
+    if (l.burned){
+      s += `<path d="M${x-13} ${y+3} l4 -7 l4 7 l2 -3" fill="none" stroke="#7f1d1d" stroke-width="2.5" stroke-linecap="round"/>`;
+      s += `<path d="M${x+3} ${y-1} l2 4 l4 -7 l4 7" fill="none" stroke="#7f1d1d" stroke-width="2.5" stroke-linecap="round"/>`;
+    } else {
+      s += `<path d="M${x-12} ${y+3} l4 -7 l4 7 l4 -7 l4 7 l4 -7 l4 7" fill="none" stroke="${g>0.05?'#8a5a00':'#4b5563'}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    }
+    const vTxt = l.vUndef ? "—" : fmt(l.v) + " V";
+    const info = l.burned ? "queimada" : vTxt + " · " + fmt(l.i) + " A";
+    const infoColor = l.burned ? "#7f1d1d" : "#374151";
+    if (side === "below"){
+      s += `<text x="${x}" y="${y+50}" text-anchor="middle" font-size="18" font-weight="700" fill="#14161f">${lampName(idx)}</text>`;
+      s += `<text x="${x}" y="${y+72}" text-anchor="middle" font-size="15" fill="${infoColor}">${info}</text>`;
+    } else {
+      s += `<text x="${x+32}" y="${y-4}" font-size="18" font-weight="700" fill="#14161f">${lampName(idx)}</text>`;
+      s += `<text x="${x+32}" y="${y+16}" font-size="15" fill="${infoColor}">${info}</text>`;
+    }
+    return s;
+  }
+
+  function flowPath(d, I){
+    if (I < 0.005) return "";
+    const dur = Math.min(8, Math.max(0.12, 1.2 / I));
+    return `<path d="${d}" class="flow" style="animation-duration:${dur.toFixed(2)}s"/>`;
+  }
+
+  function drawCircuit(c){
+    const { mode, n, V } = state;
+    let wires = "", flow = "", lamps = "";
+    if (mode === "serie"){
+      const xs = n === 2 ? [250, 410] : [200, 330, 460];
+      const d = `M60 ${BAT_TOP} V${T} H580 V${B} H60 V${BAT_BOT}`;
+      wires = `<path class="wire" d="${d}"/>`;
+      flow = flowPath(d, c.I);
+      xs.forEach((x,i) => lamps += lampSVG(x, T, i, c.L[i], "below"));
+    } else {
+      const xs = n === 2 ? [300, 480] : [230, 370, 510];
+      const last = xs[n-1];
+      wires += `<path class="wire" d="M60 ${BAT_TOP} V${T} H${last}"/>`;
+      wires += `<path class="wire" d="M${last} ${B} H60 V${BAT_BOT}"/>`;
+      xs.forEach(x => wires += `<path class="wire" d="M${x} ${T} V${B}"/>`);
+      xs.forEach(x => wires += `<circle cx="${x}" cy="${T}" r="6" fill="#1f2937"/><circle cx="${x}" cy="${B}" r="6" fill="#1f2937"/>`);
+      const from = k => c.L.slice(k).reduce((s,l) => s + l.i, 0);
+      flow += flowPath(`M60 ${BAT_TOP} V${T} H${xs[0]}`, c.I);
+      for (let k=1;k<n;k++) flow += flowPath(`M${xs[k-1]} ${T} H${xs[k]}`, from(k));
+      xs.forEach((x,i) => flow += flowPath(`M${x} ${T} V${B}`, c.L[i].i));
+      for (let k=n-1;k>=1;k--) flow += flowPath(`M${xs[k]} ${B} H${xs[k-1]}`, from(k));
+      flow += flowPath(`M${xs[0]} ${B} H60 V${BAT_BOT}`, c.I);
+      xs.forEach((x,i) => lamps += lampSVG(x, (T+B)/2, i, c.L[i], "right"));
+    }
+    const bat =
+      `<line class="plate" x1="32" y1="${BAT_TOP}" x2="88" y2="${BAT_TOP}" stroke-width="4"/>` +
+      `<line class="plate" x1="46" y1="${BAT_TOP+12}" x2="74" y2="${BAT_TOP+12}" stroke-width="8"/>` +
+      `<line class="plate" x1="32" y1="${BAT_TOP+28}" x2="88" y2="${BAT_TOP+28}" stroke-width="4"/>` +
+      `<line class="plate" x1="46" y1="${BAT_BOT}" x2="74" y2="${BAT_BOT}" stroke-width="8"/>` +
+      `<text x="16" y="${BAT_TOP+6}" font-size="22" font-weight="700" fill="#14161f">+</text>` +
+      `<text x="16" y="${BAT_BOT+8}" font-size="24" font-weight="700" fill="#14161f">−</text>` +
+      `<text x="98" y="${BAT_TOP+20}" font-size="20" font-weight="700" fill="#14161f">${fmt(V,1)} V</text>` +
+      `<text x="98" y="${BAT_TOP+40}" font-size="14" fill="#374151">bateria</text>`;
+    $("gWires").innerHTML = wires;
+    $("gFlow").innerHTML = flow;
+    $("gBattery").innerHTML = bat;
+    $("gLamps").innerHTML = lamps;
+    $("svg").classList.toggle("paused", !state.anim);
+
+    const descr = c.L.map((l,i) => `${lampName(i)}: ${l.burned ? "queimada" : "brilho " + brightWord(l)}`).join("; ");
+    $("svgDesc").textContent = `Circuito em ${mode === "serie" ? "série" : "paralelo"} com ${n} lâmpadas e bateria de ${fmt(V,1)} volts. ${descr}.`;
+  }
+
+  /* ---------- painel de medidas ---------- */
+  function buildUI(){
+    let html = `<article class="rcard battery" aria-labelledby="hBat">
+      <h4 id="hBat">Bateria</h4>
+      <dl class="vals">
+        <dt>Tensão</dt><dd id="bV"></dd>
+        <dt>Corrente total</dt><dd id="bI"></dd>
+        <dt>Resistência equivalente</dt><dd id="bR"></dd>
+        <dt>Potência total</dt><dd id="bP"></dd>
+      </dl></article>`;
+    for (let i=0;i<3;i++){
+      html += `<article class="rcard" id="card${i}" aria-labelledby="hL${i}">
+        <h4 id="hL${i}">Lâmpada ${lampName(i)}</h4>
+        <p class="state" id="st${i}"></p>
+        <dl class="vals">
+          <dt>Tensão</dt><dd id="v${i}"></dd>
+          <dt>Corrente</dt><dd id="i${i}"></dd>
+          <dt>Potência</dt><dd id="p${i}"></dd>
+        </dl>
+        <div class="bar" aria-hidden="true"><span id="bar${i}"></span></div>
+        <p class="bright" id="br${i}"></p>
+      </article>`;
+    }
+    $("readings").innerHTML = html;
+
+    let b = "";
+    for (let i=0;i<3;i++) b += `<button type="button" class="btn danger" id="burn${i}" data-i="${i}">Queimar ${lampName(i)}</button>`;
+    $("burnBtns").innerHTML = b;
+    for (let i=0;i<3;i++){
+      $("burn"+i).addEventListener("click", () => {
+        state.burned[i] = !state.burned[i];
+        render(true);
+      });
+    }
+  }
+
+  function updateReadings(c){
+    const { n, V } = state;
+    $("bV").textContent = fmt(V,1) + " V";
+    $("bI").textContent = fmt(c.I) + " A";
+    $("bR").textContent = isFinite(c.Req) ? fmt(c.Req) + " Ω" : "∞ (aberto)";
+    $("bP").textContent = fmt(c.P) + " W";
+    for (let i=0;i<3;i++){
+      const card = $("card"+i), btn = $("burn"+i);
+      const visible = i < n;
+      card.hidden = !visible; btn.hidden = !visible;
+      if (!visible) continue;
+      const l = c.L[i];
+      card.classList.toggle("burned", l.burned);
+      const st = $("st"+i);
+      st.textContent = l.burned ? "✗ Queimada (filamento rompido)" : (l.rel < 0.001 ? "○ Apagada" : "● Acesa");
+      st.classList.toggle("burnedtxt", l.burned);
+      $("v"+i).textContent = l.vUndef ? "—" : fmt(l.v) + " V";
+      $("i"+i).textContent = fmt(l.i) + " A";
+      $("p"+i).textContent = fmt(l.p) + " W";
+      $("bar"+i).style.width = Math.round(l.rel*100) + "%";
+      $("br"+i).textContent = l.burned ? "Brilho: nenhum (queimada)" : `Brilho: ${Math.round(l.rel*100)} % (${brightWord(l)})`;
+      btn.textContent = l.burned ? `Trocar ${lampName(i)}` : `Queimar ${lampName(i)}`;
+      btn.className = "btn " + (l.burned ? "fix" : "danger");
+    }
+    $("fixAll").disabled = c.nb === 0;
+  }
+
+  /* ---------- explicação ---------- */
+  function explainText(c){
+    const { mode, n, V } = state;
+    const names = joinNames(c.L.map((l,i) => l.burned ? lampName(i) : null).filter(Boolean));
+    if (V === 0){
+      return "Com a bateria em 0 V não há nada “empurrando” as cargas: a corrente é zero e as lâmpadas ficam apagadas. Aumente a tensão." +
+        (c.nb > 0 ? " Há lâmpada queimada no circuito; aumente a tensão para ver o efeito dela." : "");
+    }
+    const subj = c.nb === 1 ? `A lâmpada ${names} queimou` : `As lâmpadas ${names} queimaram`;
+    if (mode === "serie"){
+      if (c.nb === 0){
+        return `Em série existe um único caminho para a corrente. A mesma corrente de ${fmt(c.I)} A passa por todas as lâmpadas, e os ${fmt(V,1)} V da bateria se dividem entre as ${n}: cada uma fica com ${fmt(V/n)} V. Por isso, quanto mais lâmpadas em série, mais fraco o brilho de cada uma.`;
+      }
+      let t = `${subj}: o filamento se rompeu e abriu o circuito. Como em série só existe um caminho, a corrente parou em todo o circuito e todas as lâmpadas apagaram.`;
+      if (c.nb === 1) t += ` Curioso: um voltímetro ligado na lâmpada queimada mostra toda a tensão da bateria (${fmt(V,1)} V), e nas outras mostra 0 V, porque sem corrente elas não “gastam” tensão.`;
+      else t += " Com o circuito aberto em mais de um ponto, a tensão em cada lâmpada queimada não tem um valor definido (aparece “—”).";
+      return t;
+    }
+    const w = n - c.nb;
+    if (c.nb === 0){
+      return `Em paralelo, cada lâmpada tem seu próprio caminho, ligado direto à bateria. Por isso todas recebem a tensão inteira (${fmt(V,1)} V) e brilham como se estivessem sozinhas. A corrente que sai da bateria (${fmt(c.I)} A) é a soma das correntes dos ramos: ${n} × ${fmt(V/R)} A.`;
+    }
+    if (w === 0) return "Todas as lâmpadas queimaram: nenhum ramo tem caminho para a corrente, então a corrente da bateria é zero.";
+    return `${subj}, mas só ${c.nb === 1 ? "o ramo dela foi interrompido" : "os ramos delas foram interrompidos"}. ${w === 1 ? "A outra lâmpada continua" : "As outras continuam"} recebendo ${fmt(V,1)} V, com o mesmo brilho de antes. O que mudou foi a corrente total da bateria: agora ${fmt(c.I)} A, porque há menos ramos para somar.`;
+  }
+
+  let explainTimer = null;
+  function render(immediate){
+    const c = compute();
+    drawCircuit(c);
+    updateReadings(c);
+    clearTimeout(explainTimer);
+    const apply = () => { const t = explainText(compute()); if ($("explain").textContent !== t) $("explain").textContent = t; };
+    if (immediate) apply(); else explainTimer = setTimeout(apply, 450);
+  }
+
+  /* ---------- controles ---------- */
+  function syncControls(){
+    $("mSerie").checked = state.mode === "serie";
+    $("mPar").checked = state.mode === "paralelo";
+    $("n2").checked = state.n === 2;
+    $("n3").checked = state.n === 3;
+    $("volt").value = state.V;
+    $("voltOut").textContent = fmt(state.V,1) + " V";
+    $("volt").setAttribute("aria-valuetext", fmt(state.V,1) + " volts");
+    $("animBtn").setAttribute("aria-pressed", String(state.anim));
+  }
+
+  document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", e => {
+    state.mode = e.target.value; render(true);
+  }));
+  document.querySelectorAll('input[name="count"]').forEach(r => r.addEventListener("change", e => {
+    state.n = parseInt(e.target.value, 10);
+    if (state.n === 2) state.burned[2] = false;
+    render(true);
+  }));
+  $("volt").addEventListener("input", e => {
+    state.V = parseFloat(e.target.value);
+    $("voltOut").textContent = fmt(state.V,1) + " V";
+    e.target.setAttribute("aria-valuetext", fmt(state.V,1) + " volts");
+    render(false);
+  });
+  $("fixAll").addEventListener("click", () => {
+    state.burned = [false,false,false];
+    render(true);
+    $("burn0").focus();
+  });
+  $("animBtn").addEventListener("click", () => {
+    state.anim = !state.anim;
+    $("animBtn").setAttribute("aria-pressed", String(state.anim));
+    $("svg").classList.toggle("paused", !state.anim);
+  });
+
+  let backTarget = null;
+  $("backBtn").addEventListener("click", () => {
+    if (backTarget){ const h = $(backTarget); h.scrollIntoView({block:"start"}); h.focus(); }
+  });
+
+  /* ---------- desafios ---------- */
+  const challenges = [
+    {
+      q: "Monte 2 lâmpadas em série. Se a lâmpada L1 queimar, o que acontece com a L2?",
+      setup: { mode:"serie", n:2, V:12 },
+      setupLabel: "Montar no simulador (série, 2 lâmpadas, 12 V)",
+      options: [
+        { t:"A L2 apaga também.", ok:true,
+          fb:"Em série existe um só caminho para a corrente. Quando o filamento da L1 se rompe, o caminho é interrompido (circuito aberto) e a corrente para em todo o circuito, inclusive na L2. É por isso que, em alguns pisca-piscas antigos de Natal, uma lâmpada queimada apagava a fileira inteira." },
+        { t:"A L2 continua acesa, com o mesmo brilho.",
+          fb:"Isso acontece na ligação em paralelo, em que cada lâmpada tem seu próprio caminho. Em série, a corrente que passa pela L2 é a mesma que passa pela L1: se ela não consegue atravessar a L1, também não chega à L2." },
+        { t:"A L2 brilha mais, porque agora recebe toda a tensão da bateria.",
+          fb:"Parece lógico, mas a tensão da bateria fica toda sobre a lâmpada queimada (o ponto onde o circuito abriu), não sobre a L2. Sem corrente, a L2 fica com 0 V e apaga. Queime a L1 no simulador e confira as medidas." }
+      ]
+    },
+    {
+      q: "Com 3 lâmpadas em paralelo e a bateria em 9 V, qual é a tensão em cada lâmpada?",
+      setup: { mode:"paralelo", n:3, V:9 },
+      setupLabel: "Montar no simulador (paralelo, 3 lâmpadas, 9 V)",
+      options: [
+        { t:"3 V, porque os 9 V se dividem entre as 3 lâmpadas.",
+          fb:"A divisão da tensão acontece na ligação em série. Em paralelo, cada lâmpada está ligada diretamente aos dois polos da bateria, então a tensão não se divide." },
+        { t:"9 V em cada uma.", ok:true,
+          fb:"Em paralelo, os dois terminais de cada lâmpada estão ligados direto aos polos da bateria. Por isso todas recebem a tensão da bateria: 9 V. O que se divide em paralelo é a corrente: cada ramo recebe 1,5 A, e a bateria fornece 4,5 A no total. É assim que funcionam as tomadas da sua casa." },
+        { t:"27 V, porque as tensões se somam.",
+          fb:"As tensões não se somam: a bateria fornece só 9 V. Em paralelo, cada lâmpada recebe exatamente a tensão da bateria, nem mais, nem menos." }
+      ]
+    },
+    {
+      q: "Com a mesma bateria de 12 V, em qual ligação 2 lâmpadas brilham mais?",
+      setup: { mode:"serie", n:2, V:12 },
+      setupLabel: "Montar no simulador (comece em série e depois troque para paralelo)",
+      options: [
+        { t:"Em série.",
+          fb:"Em série, os 12 V se dividem: cada lâmpada fica com só 6 V, e a corrente também é menor. Compare no simulador: em série o brilho de cada lâmpada é 25 %; em paralelo, 100 %." },
+        { t:"Em paralelo.", ok:true,
+          fb:"Em paralelo cada lâmpada recebe os 12 V inteiros; em série, só 6 V. Com metade da tensão, a corrente também cai pela metade, e a potência (P = V × I) fica 4 vezes menor: 6 W em série contra 24 W em paralelo. O preço disso: em paralelo a bateria fornece mais corrente (4 A em vez de 1 A) e descarrega mais rápido." },
+        { t:"O brilho é igual nas duas ligações.",
+          fb:"O brilho depende da potência de cada lâmpada (P = V × I). Em série, cada lâmpada recebe metade da tensão e menos corrente, então brilha bem menos. Teste as duas ligações no simulador e compare as potências." }
+      ]
+    },
+    {
+      type: "config",
+      q: "Monte no simulador um circuito com 3 lâmpadas acesas em que cada lâmpada receba exatamente 4 V. Depois clique em “Verificar meu circuito”.",
+      hint: "Dica: existem duas soluções diferentes. Consegue achar as duas?"
+    }
+  ];
+
+  const solved = new Set();
+  function updateProgress(){
+    $("progress").textContent = `Você acertou ${solved.size} de ${challenges.length} desafios.` +
+      (solved.size === challenges.length ? " Parabéns, você dominou série e paralelo!" : "");
+  }
+
+  function setFb(el, kind, title, text){
+    el.className = "fb " + kind;
+    el.innerHTML = "";
+    const p1 = document.createElement("p"); const s = document.createElement("strong"); s.textContent = title; p1.appendChild(s);
+    el.appendChild(p1);
+    if (text){ const p2 = document.createElement("p"); p2.textContent = text; el.appendChild(p2); }
+  }
+
+  function applySetup(setup, chalIdx){
+    state.mode = setup.mode; state.n = setup.n; state.V = setup.V; state.burned = [false,false,false];
+    syncControls(); render(true);
+    backTarget = "ch" + chalIdx;
+    const bb = $("backBtn"); bb.hidden = false; bb.textContent = `Voltar ao Desafio ${chalIdx+1}`;
+    const h = $("simulador"); h.scrollIntoView({block:"start"}); h.focus();
+  }
+
+  function checkConfig(){
+    const c = compute();
+    const { mode, n, V } = state;
+    if (n !== 3) return { ok:false, t:`Seu circuito tem ${n} lâmpadas, mas o desafio pede 3. Escolha “3 lâmpadas” no simulador.` };
+    if (c.nb > 0) return { ok:false, t:"Há lâmpada queimada no seu circuito, e o desafio pede todas acesas. Troque as lâmpadas queimadas e tente de novo." };
+    const ok = c.L.every(l => Math.abs(l.v - 4) < 0.01);
+    if (ok){
+      return mode === "serie"
+        ? { ok:true, t:"Em série, os 12 V da bateria se dividem igualmente entre 3 lâmpadas iguais: 12 ÷ 3 = 4 V. Existe outra solução: em paralelo, com a bateria em 4 V, já que em paralelo cada lâmpada recebe a tensão inteira. Nas duas o brilho de cada lâmpada é o mesmo (mesma tensão e mesma corrente), mas em paralelo a bateria precisa fornecer o triplo de corrente." }
+        : { ok:true, t:"Em paralelo, cada lâmpada recebe a tensão inteira da bateria, então basta a bateria ter 4 V. Existe outra solução: em série, com a bateria em 12 V, porque os 12 V se dividem entre as 3 lâmpadas (12 ÷ 3 = 4 V). Nas duas o brilho de cada lâmpada é o mesmo, mas em paralelo a bateria fornece o triplo de corrente." };
+    }
+    const now = `Agora cada lâmpada recebe ${fmt(c.L[0].v)} V, e não 4 V. `;
+    return mode === "serie"
+      ? { ok:false, t: now + "Em série, a tensão da bateria se divide igualmente entre as 3 lâmpadas. Que tensão a bateria precisa ter para que cada parte fique com 4 V?" }
+      : { ok:false, t: now + "Em paralelo, cada lâmpada recebe a tensão inteira da bateria. Então qual deve ser a tensão da bateria?" };
+  }
+
+  function buildChallenges(){
+    const list = $("chalList");
+    challenges.forEach((ch, idx) => {
+      const art = document.createElement("article");
+      art.className = "chal"; art.setAttribute("aria-labelledby", "ch"+idx);
+      let html = `<h3 id="ch${idx}" tabindex="-1">Desafio ${idx+1}</h3>`;
+      if (ch.type === "config"){
+        html += `<p>${ch.q}</p><p class="hint">${ch.hint}</p>
+          <div class="btns"><button type="button" class="btn" id="chk${idx}">Verificar meu circuito</button>
+          <button type="button" class="btn secondary" id="go${idx}">Ir para o simulador</button></div>`;
+      } else {
+        html += `<fieldset><legend>${ch.q}</legend>`;
+        ch.options.forEach((o, k) => {
+          html += `<label class="choice" for="c${idx}_${k}"><input type="radio" name="c${idx}" id="c${idx}_${k}" value="${k}"><span>${o.t}</span></label>`;
+        });
+        html += `</fieldset>
+          <div class="btns"><button type="button" class="btn" id="chk${idx}">Verificar resposta</button>
+          <button type="button" class="btn secondary" id="go${idx}">${ch.setupLabel}</button></div>`;
+      }
+      html += `<div class="fb" id="fb${idx}" aria-live="polite"></div>`;
+      art.innerHTML = html;
+      list.appendChild(art);
+
+      const fb = $("fb"+idx);
+      $("chk"+idx).addEventListener("click", () => {
+        if (ch.type === "config"){
+          const r = checkConfig();
+          if (r.ok){ setFb(fb, "ok", "✓ Muito bem, cada lâmpada está com 4 V!", r.t); solved.add(idx); art.classList.add("solved"); }
+          else setFb(fb, "err", "✗ Ainda não.", r.t);
+        } else {
+          const sel = art.querySelector(`input[name="c${idx}"]:checked`);
+          if (!sel){ setFb(fb, "info", "Escolha uma alternativa antes de verificar."); return; }
+          const o = ch.options[parseInt(sel.value,10)];
+          if (o.ok){ setFb(fb, "ok", "✓ Isso mesmo!", "Por quê? " + o.fb); solved.add(idx); art.classList.add("solved"); }
+          else setFb(fb, "err", "✗ Ainda não. Pense de novo.", o.fb + " Teste no simulador e tente outra vez.");
+        }
+        updateProgress();
+      });
+      $("go"+idx).addEventListener("click", () => {
+        if (ch.setup) applySetup(ch.setup, idx);
+        else {
+          backTarget = "ch" + idx;
+          const bb = $("backBtn"); bb.hidden = false; bb.textContent = `Voltar ao Desafio ${idx+1}`;
+          const h = $("simulador"); h.scrollIntoView({block:"start"}); h.focus();
+        }
+      });
+    });
+  }
+
+  /* ---------- início ---------- */
+  buildUI();
+  buildChallenges();
+  syncControls();
+  render(true);
+})();
+</script>
+</body>
+</html>
